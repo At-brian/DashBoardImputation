@@ -14,6 +14,7 @@ body{font-family:Inter,system-ui,-apple-system,sans-serif;background:#F1F5F9;col
 .controls{padding:0 16px;margin-bottom:8px;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .controls label{font-weight:700;color:#1E3A5F;font-size:13px;margin-right:4px}
 .btn{padding:5px 14px;border-radius:7px;border:none;cursor:pointer;font-size:11px;font-weight:600;background:#fff;color:#6B7280;box-shadow:0 1px 2px rgba(0,0,0,.06);transition:all .15s}
+.btn:hover{box-shadow:0 2px 6px rgba(0,0,0,.12)}
 .btn.active{background:#2563EB;color:#fff}
 .btn-all{background:#E0E7FF;color:#3730A3}
 .btn-view{padding:8px 16px;font-size:12px;border-radius:8px}
@@ -27,7 +28,7 @@ body{font-family:Inter,system-ui,-apple-system,sans-serif;background:#F1F5F9;col
 .panel h2{font-size:16px;font-weight:700;color:#1E3A5F;margin-bottom:12px}
 table{width:100%;border-collapse:collapse;font-size:11px}
 thead tr{background:#1E3A5F}
-th{color:#fff;padding:6px 8px;text-align:left;position:sticky;top:0}
+th{color:#fff;padding:6px 8px;text-align:left;position:sticky;top:0;z-index:1}
 th.r{text-align:right}
 td{padding:5px 8px;border-bottom:1px solid #F3F4F6}
 td.r{text-align:right}
@@ -55,6 +56,20 @@ tr:nth-child(even){background:#F9FAFB}
 .type-list .type-item{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #F3F4F6}
 .type-dot{width:12px;height:12px;border-radius:3px;flex-shrink:0}
 .scroll-table{max-height:500px;overflow-y:auto}
+/* Chantier detail styles */
+.chantier-detail{background:#F8FAFC;border:2px solid #8B5CF6;border-radius:12px;padding:20px;margin:0 16px 16px;animation:fadeIn .2s}
+@keyframes fadeIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+.chantier-detail h3{font-size:15px;font-weight:700;color:#1E3A5F;margin-bottom:4px}
+.chantier-detail .subtitle{font-size:12px;color:#6B7280;margin-bottom:14px}
+.chantier-tabs{display:flex;gap:4px;margin-bottom:12px}
+.chantier-tab{padding:6px 14px;border-radius:6px;border:none;cursor:pointer;font-size:11px;font-weight:600;background:#E5E7EB;color:#6B7280}
+.chantier-tab.active{background:#8B5CF6;color:#fff}
+.chantier-grid{display:flex;gap:16px;flex-wrap:wrap}
+.chantier-grid>div{flex:1;min-width:280px}
+.chantier-close{background:#EF4444;color:#fff;border:none;border-radius:6px;padding:4px 12px;cursor:pointer;font-weight:600;font-size:12px}
+.chantier-row-highlight{background:#EDE9FE !important}
+.mini-bar{display:flex;height:20px;border-radius:4px;overflow:hidden;margin-bottom:2px}
+.mini-bar div{height:100%;transition:width .3s}
 </style>
 </head>
 <body>
@@ -70,6 +85,7 @@ tr:nth-child(even){background:#F9FAFB}
 <div class="kpis" id="kpis"></div>
 <div class="controls" id="viewCtrl"></div>
 <div id="detailPanel"></div>
+<div id="chantierDetail"></div>
 <div class="panel" id="mainPanel"></div>
 <div class="footer" id="footer"></div>
 
@@ -113,11 +129,12 @@ function getTeam(n,y,m){
 
 const records=RAW.d.map(d=>({res:RAW.r[d[0]],proj:RAW.p[d[1]],lot:RAW.l[d[2]],type:RAW.t[d[3]],jh:d[4],mois:d[5],year:d[6],intext:d[7]?"Externe":"Interne"}));
 
-let state={year:2025,months:new Set([1,2,3,4,5,6,7,8,9,10,11,12]),teams:new Set(TO),view:"equipes",detail:null};
+let state={year:2025,months:new Set([1,2,3,4,5,6,7,8,9,10,11,12]),teams:new Set(TO),view:"equipes",detail:null,chantier:null,chantierTab:"equipe"};
 let charts={};
 
 function R(v,d=1){return Math.round(v*Math.pow(10,d))/Math.pow(10,d)}
 function destroyCharts(){Object.values(charts).forEach(c=>{try{c.destroy()}catch(e){}});charts={}}
+function esc(s){return s.replace(/'/g,"\\'").replace(/"/g,"&quot;")}
 
 function getFiltered(){
   return records.filter(r=>r.year===state.year&&state.months.has(r.mois))
@@ -127,21 +144,15 @@ function getFiltered(){
 
 function renderControls(){
   const am=state.year===2026?[1,2]:[1,2,3,4,5,6,7,8,9,10,11,12];
-  
   document.getElementById('yearCtrl').innerHTML='<label>Année :</label>'+
-    [2025,2026].map(y=>`<button class="btn ${state.year===y?'active':''}" onclick="setYear(${y})">${y}</button>`).join('');
-
-  document.getElementById('monthCtrl').innerHTML='<label>Mois :</label>'+
-    `<button class="btn btn-all" onclick="allMonths()">Tous</button>`+
-    am.map(m=>`<button class="btn ${state.months.has(m)?'active':''}" onclick="toggleMonth(${m})">${MN[m-1]}</button>`).join('');
-
-  document.getElementById('teamCtrl').innerHTML='<label>Équipes :</label>'+
-    `<button class="btn btn-all" onclick="allTeams()">Toutes</button>`+
-    TO.map(t=>`<button class="btn" style="background:${state.teams.has(t)?TC[t]:'#fff'};color:${state.teams.has(t)?'#fff':'#6B7280'};opacity:${state.teams.has(t)?1:0.5}" onclick="toggleTeam('${t}')">${t}</button>`).join('');
-
+    [2025,2026].map(y=>'<button class="btn '+(state.year===y?'active':'')+'" onclick="setYear('+y+')">'+y+'</button>').join('');
+  document.getElementById('monthCtrl').innerHTML='<label>Mois :</label><button class="btn btn-all" onclick="allMonths()">Tous</button>'+
+    am.map(m=>'<button class="btn '+(state.months.has(m)?'active':'')+'" onclick="toggleMonth('+m+')">'+MN[m-1]+'</button>').join('');
+  document.getElementById('teamCtrl').innerHTML='<label>Équipes :</label><button class="btn btn-all" onclick="allTeams()">Toutes</button>'+
+    TO.map(t=>'<button class="btn" style="background:'+(state.teams.has(t)?TC[t]:'#fff')+';color:'+(state.teams.has(t)?'#fff':'#6B7280')+';opacity:'+(state.teams.has(t)?1:0.5)+'" onclick="toggleTeam(\''+t+'\')">'+t+'</button>').join('');
   const views=[{id:"equipes",l:"Équipes"},{id:"mensuel",l:"Évolution Mensuelle"},{id:"personnes",l:"Personnes"},{id:"projets",l:"Projets"},{id:"types",l:"Types d'activité"},{id:"chantiers",l:"Chantiers"}];
   document.getElementById('viewCtrl').innerHTML=views.map(v=>
-    `<button class="btn btn-view ${state.view===v.id?'active':''}" onclick="setView('${v.id}')">${v.l}</button>`
+    '<button class="btn btn-view '+(state.view===v.id?'active':'')+'" onclick="setView(\''+v.id+'\')">'+v.l+'</button>'
   ).join('');
 }
 
@@ -151,10 +162,10 @@ function renderKPIs(f){
   const npj=new Set(f.map(r=>r.proj)).size;
   const nl=new Set(f.map(r=>r.lot)).size;
   document.getElementById('kpis').innerHTML=
-    `<div class="kpi" style="border-left-color:#2563EB"><div class="label">Total JH</div><div class="value">${tj}</div><div class="sub">${state.year}</div></div>`+
-    `<div class="kpi" style="border-left-color:#10B981"><div class="label">Personnes</div><div class="value">${np}</div></div>`+
-    `<div class="kpi" style="border-left-color:#F59E0B"><div class="label">Projets</div><div class="value">${npj}</div></div>`+
-    `<div class="kpi" style="border-left-color:#8B5CF6"><div class="label">Chantiers</div><div class="value">${nl}</div></div>`;
+    '<div class="kpi" style="border-left-color:#2563EB"><div class="label">Total JH</div><div class="value">'+tj+'</div><div class="sub">'+state.year+'</div></div>'+
+    '<div class="kpi" style="border-left-color:#10B981"><div class="label">Personnes</div><div class="value">'+np+'</div></div>'+
+    '<div class="kpi" style="border-left-color:#F59E0B"><div class="label">Projets</div><div class="value">'+npj+'</div></div>'+
+    '<div class="kpi" style="border-left-color:#8B5CF6"><div class="label">Chantiers</div><div class="value">'+nl+'</div></div>';
 }
 
 function renderDetail(f){
@@ -167,21 +178,136 @@ function renderDetail(f){
   const byMonth={};recs.forEach(r=>{byMonth[r.mois]=(byMonth[r.mois]||0)+r.jh;});
   const byProj={};recs.forEach(r=>{byProj[r.proj]=(byProj[r.proj]||0)+r.jh;});
   const projs=Object.entries(byProj).sort((a,b)=>b[1]-a[1]).slice(0,8);
-
-  let h=`<div class="detail-panel"><div class="detail-header"><div><span style="font-size:18px;font-weight:700;color:#1E3A5F">${state.detail}</span> <span class="badge" style="background:${TC[team]||'#9CA3AF'}">${team}</span></div><button class="detail-close" onclick="closeDetail()">✕</button></div>`;
-  h+=`<div style="font-weight:700;color:#1E3A5F;margin-bottom:8px">Total: ${total} JH</div>`;
-  h+=`<div class="detail-grid"><div><div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:6px">Par mois</div><div class="chart-container"><canvas id="detailChart" height="140"></canvas></div></div>`;
-  h+=`<div><div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:6px">Par projet</div>`;
+  let h='<div class="detail-panel"><div class="detail-header"><div><span style="font-size:18px;font-weight:700;color:#1E3A5F">'+state.detail+'</span> <span class="badge" style="background:'+TC[team]+'">'+team+'</span></div><button class="detail-close" onclick="closeDetail()">✕</button></div>';
+  h+='<div style="font-weight:700;color:#1E3A5F;margin-bottom:8px">Total: '+total+' JH</div>';
+  h+='<div class="detail-grid"><div><div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:6px">Par mois</div><div class="chart-container"><canvas id="detailChart" height="140"></canvas></div></div>';
+  h+='<div><div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:6px">Par projet</div>';
   projs.forEach(([n,j])=>{
-    const pct=Math.min(100,j/total*100);
-    h+=`<div class="proj-row"><div class="proj-name" title="${n}">${n}</div><div class="proj-bar"><div style="height:100%;background:#3B82F6;border-radius:4px;width:${pct}%"></div></div><div class="proj-val">${R(j)}</div></div>`;
+    h+='<div class="proj-row"><div class="proj-name" title="'+n+'">'+n+'</div><div class="proj-bar"><div style="height:100%;background:#3B82F6;border-radius:4px;width:'+Math.min(100,j/total*100)+'%"></div></div><div class="proj-val">'+R(j)+'</div></div>';
   });
-  h+=`</div></div></div>`;
+  h+='</div></div></div>';
   document.getElementById('detailPanel').innerHTML=h;
-
   const ctx=document.getElementById('detailChart');
-  if(ctx){
-    charts.detail=new Chart(ctx,{type:'bar',data:{labels:am.map(m=>MN[m-1]),datasets:[{data:am.map(m=>R(byMonth[m]||0)),backgroundColor:'#3B82F6',borderRadius:4}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{font:{size:10}}},x:{ticks:{font:{size:10}}}}}});
+  if(ctx){charts.detail=new Chart(ctx,{type:'bar',data:{labels:am.map(m=>MN[m-1]),datasets:[{data:am.map(m=>R(byMonth[m]||0)),backgroundColor:'#3B82F6',borderRadius:4}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{font:{size:10}}},x:{ticks:{font:{size:10}}}}}});}
+}
+
+/* ===== CHANTIER DETAIL ===== */
+function renderChantierDetail(f){
+  const el=document.getElementById('chantierDetail');
+  if(!state.chantier){el.innerHTML='';return;}
+  const recs=f.filter(r=>r.lot===state.chantier);
+  if(!recs.length){el.innerHTML='';return;}
+  const total=R(recs.reduce((s,r)=>s+r.jh,0));
+  const proj=recs[0].proj;
+  const nbPers=new Set(recs.map(r=>r.res)).size;
+  const nbTeams=new Set(recs.map(r=>r.team)).size;
+  const am=state.year===2026?[1,2]:[1,2,3,4,5,6,7,8,9,10,11,12];
+
+  // By team
+  const byTeam={};
+  recs.forEach(r=>{
+    if(!byTeam[r.team])byTeam[r.team]={jh:0,persons:new Set(),byMonth:{}};
+    byTeam[r.team].jh+=r.jh;byTeam[r.team].persons.add(r.res);
+    byTeam[r.team].byMonth[r.mois]=(byTeam[r.team].byMonth[r.mois]||0)+r.jh;
+  });
+  const teamList=TO.filter(t=>byTeam[t]).map(t=>({team:t,jh:R(byTeam[t].jh),persons:byTeam[t].persons.size,byMonth:byTeam[t].byMonth}));
+
+  // By person
+  const byPerson={};
+  recs.forEach(r=>{
+    if(!byPerson[r.res])byPerson[r.res]={jh:0,team:r.team,byMonth:{}};
+    byPerson[r.res].jh+=r.jh;
+    byPerson[r.res].byMonth[r.mois]=(byPerson[r.res].byMonth[r.mois]||0)+r.jh;
+  });
+  const personList=Object.entries(byPerson).map(([n,d])=>({name:n,jh:R(d.jh),team:d.team,byMonth:d.byMonth})).sort((a,b)=>b.jh-a.jh);
+
+  let h='<div class="chantier-detail">';
+  h+='<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">';
+  h+='<div><h3>🔍 '+state.chantier+'</h3>';
+  h+='<div class="subtitle">Projet : '+proj+' · <strong>'+total+' JH</strong> · '+nbPers+' personnes · '+nbTeams+' équipes</div></div>';
+  h+='<button class="chantier-close" onclick="closeChantier()">✕ Fermer</button></div>';
+
+  // Tabs
+  h+='<div class="chantier-tabs">';
+  h+='<button class="chantier-tab '+(state.chantierTab==="equipe"?"active":"")+'" onclick="setChantierTab(\'equipe\')">Par Équipe</button>';
+  h+='<button class="chantier-tab '+(state.chantierTab==="personne"?"active":"")+'" onclick="setChantierTab(\'personne\')">Par Personne</button>';
+  h+='<button class="chantier-tab '+(state.chantierTab==="mensuel"?"active":"")+'" onclick="setChantierTab(\'mensuel\')">Évolution Mensuelle</button>';
+  h+='</div>';
+
+  if(state.chantierTab==="equipe"){
+    h+='<div class="chantier-grid">';
+    // Chart
+    h+='<div><canvas id="chantierChart" height="200"></canvas></div>';
+    // Table
+    h+='<div><table><thead><tr><th>Équipe</th><th class="r">JH</th><th class="r">%</th><th class="r">Pers.</th></tr></thead><tbody>';
+    teamList.forEach(t=>{
+      const pct=total?R(t.jh/total*100):0;
+      h+='<tr><td><span class="badge" style="background:'+TC[t.team]+'">'+t.team+'</span></td><td class="r b">'+t.jh+'</td><td class="r">'+pct+'%</td><td class="r">'+t.persons+'</td></tr>';
+    });
+    h+='</tbody></table>';
+    // Stacked bar
+    h+='<div style="margin-top:12px"><div style="font-size:11px;font-weight:600;color:#6B7280;margin-bottom:4px">Répartition</div>';
+    h+='<div class="mini-bar">';
+    teamList.forEach(t=>{
+      const pct=total?t.jh/total*100:0;
+      h+='<div style="width:'+pct+'%;background:'+TC[t.team]+'" title="'+t.team+': '+t.jh+' JH"></div>';
+    });
+    h+='</div></div>';
+    h+='</div></div>';
+  }
+
+  else if(state.chantierTab==="personne"){
+    h+='<div class="chantier-grid">';
+    // Chart
+    h+='<div><canvas id="chantierChart" height="'+Math.max(180,personList.length*20)+'"></canvas></div>';
+    // Table
+    h+='<div class="scroll-table" style="max-height:400px"><table><thead><tr><th>Personne</th><th>Équipe</th><th class="r">JH</th><th class="r">%</th></tr></thead><tbody>';
+    personList.forEach(p=>{
+      const pct=total?R(p.jh/total*100):0;
+      h+='<tr class="clickable" onclick="showDetail(\''+esc(p.name)+'\')"><td class="b">'+p.name+'</td><td><span class="badge" style="background:'+(TC[p.team]||'#9CA3AF')+'">'+p.team+'</span></td><td class="r b">'+p.jh+'</td><td class="r">'+pct+'%</td></tr>';
+    });
+    h+='</tbody></table></div></div>';
+  }
+
+  else if(state.chantierTab==="mensuel"){
+    h+='<div><canvas id="chantierChart" height="220"></canvas></div>';
+    // Monthly table
+    h+='<div style="margin-top:12px;overflow-x:auto"><table><thead><tr><th>Équipe</th>';
+    am.filter(m=>state.months.has(m)).forEach(m=>{h+='<th class="r">'+MN[m-1]+'</th>';});
+    h+='<th class="r" style="background:#0F172A">Total</th></tr></thead><tbody>';
+    teamList.forEach(t=>{
+      h+='<tr><td><span class="badge" style="background:'+TC[t.team]+'">'+t.team+'</span></td>';
+      am.filter(m=>state.months.has(m)).forEach(m=>{h+='<td class="r">'+(t.byMonth[m]?R(t.byMonth[m]):'-')+'</td>';});
+      h+='<td class="r b">'+t.jh+'</td></tr>';
+    });
+    // Total row
+    h+='<tr style="background:#F1F5F9;font-weight:700"><td>Total</td>';
+    am.filter(m=>state.months.has(m)).forEach(m=>{
+      const mTotal=recs.filter(r=>r.mois===m).reduce((s,r)=>s+r.jh,0);
+      h+='<td class="r">'+(mTotal?R(mTotal):'-')+'</td>';
+    });
+    h+='<td class="r">'+total+'</td></tr>';
+    h+='</tbody></table></div>';
+  }
+
+  h+='</div>';
+  el.innerHTML=h;
+
+  // Charts
+  const ctx=document.getElementById('chantierChart');
+  if(!ctx)return;
+
+  if(state.chantierTab==="equipe"){
+    charts.chantier=new Chart(ctx,{type:'bar',data:{labels:teamList.map(t=>t.team),datasets:[{data:teamList.map(t=>t.jh),backgroundColor:teamList.map(t=>TC[t.team]),borderRadius:6}]},options:{responsive:true,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw+' JH'}}},scales:{y:{beginAtZero:true}}}});
+  }
+  else if(state.chantierTab==="personne"){
+    const top=personList.slice(0,25);
+    charts.chantier=new Chart(ctx,{type:'bar',data:{labels:top.map(p=>p.name),datasets:[{data:top.map(p=>p.jh),backgroundColor:top.map(p=>TC[p.team]||'#9CA3AF'),borderRadius:4}]},options:{indexAxis:'y',responsive:true,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw+' JH'}}},scales:{x:{beginAtZero:true},y:{ticks:{font:{size:9}}}}}});
+  }
+  else if(state.chantierTab==="mensuel"){
+    const months=am.filter(m=>state.months.has(m));
+    const datasets=teamList.map(t=>({label:t.team,data:months.map(m=>R(t.byMonth[m]||0)),backgroundColor:TC[t.team]}));
+    charts.chantier=new Chart(ctx,{type:'bar',data:{labels:months.map(m=>MN[m-1]),datasets},options:{responsive:true,plugins:{legend:{position:'bottom',labels:{font:{size:10}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+c.raw+' JH'}}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true}}}});
   }
 }
 
@@ -191,16 +317,14 @@ function renderMain(f){
   const totalJH=f.reduce((s,r)=>s+r.jh,0);
 
   if(state.view==="equipes"){
-    const m={};
-    f.forEach(r=>{if(!m[r.team])m[r.team]={jh:0,persons:new Set()};m[r.team].jh+=r.jh;m[r.team].persons.add(r.res);});
+    const m={};f.forEach(r=>{if(!m[r.team])m[r.team]={jh:0,persons:new Set()};m[r.team].jh+=r.jh;m[r.team].persons.add(r.res);});
     const td=TO.filter(t=>m[t]).map(t=>({team:t,jh:R(m[t].jh),persons:m[t].persons.size}));
-    let h=`<h2>📊 Répartition par Équipe</h2><div class="chart-container"><canvas id="mainChart" height="200"></canvas></div><div style="margin-top:16px">`;
+    let h='<h2>📊 Répartition par Équipe</h2><div class="chart-container"><canvas id="mainChart" height="200"></canvas></div><div style="margin-top:16px">';
     td.forEach(t=>{
       const pct=totalJH?R(t.jh/totalJH*100):0;
-      h+=`<div class="team-row"><div class="team-dot" style="background:${TC[t.team]}"></div><div style="flex:1;font-weight:600;font-size:13px">${t.team}</div><div style="font-size:12px;color:#6B7280">${t.persons} pers.</div><div style="width:120px" class="bar-bg"><div class="bar-fill" style="background:${TC[t.team]};width:${pct}%"></div></div><div style="font-size:13px;font-weight:700;min-width:70px;text-align:right">${t.jh} JH</div><div style="font-size:11px;color:#6B7280;min-width:40px;text-align:right">${pct}%</div></div>`;
+      h+='<div class="team-row"><div class="team-dot" style="background:'+TC[t.team]+'"></div><div style="flex:1;font-weight:600;font-size:13px">'+t.team+'</div><div style="font-size:12px;color:#6B7280">'+t.persons+' pers.</div><div style="width:120px" class="bar-bg"><div class="bar-fill" style="background:'+TC[t.team]+';width:'+pct+'%"></div></div><div style="font-size:13px;font-weight:700;min-width:70px;text-align:right">'+t.jh+' JH</div><div style="font-size:11px;color:#6B7280;min-width:40px;text-align:right">'+pct+'%</div></div>';
     });
-    h+=`</div>`;
-    p.innerHTML=h;
+    h+='</div>';p.innerHTML=h;
     charts.main=new Chart(document.getElementById('mainChart'),{type:'bar',data:{labels:td.map(t=>t.team),datasets:[{data:td.map(t=>t.jh),backgroundColor:td.map(t=>TC[t.team]),borderRadius:6}]},options:{responsive:true,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw+' JH'}}},scales:{y:{beginAtZero:true}}}});
   }
 
@@ -211,68 +335,67 @@ function renderMain(f){
       const data=months.map(m=>R(f.filter(r=>r.mois===m&&r.team===t).reduce((s,r)=>s+r.jh,0)));
       return{label:t,data,backgroundColor:TC[t]};
     }).filter(ds=>ds.data.some(v=>v>0));
-    p.innerHTML=`<h2>📈 Évolution Mensuelle ${state.year}</h2><div class="chart-container"><canvas id="mainChart" height="220"></canvas></div>`;
+    p.innerHTML='<h2>📈 Évolution Mensuelle '+state.year+'</h2><div class="chart-container"><canvas id="mainChart" height="220"></canvas></div>';
     charts.main=new Chart(document.getElementById('mainChart'),{type:'bar',data:{labels:months.map(m=>MN[m-1]),datasets},options:{responsive:true,plugins:{legend:{position:'bottom',labels:{font:{size:10}}},tooltip:{callbacks:{label:c=>c.dataset.label+': '+c.raw+' JH'}}},scales:{x:{stacked:true},y:{stacked:true,beginAtZero:true}}}});
   }
 
   else if(state.view==="personnes"){
-    const m={};
-    f.forEach(r=>{if(!m[r.res])m[r.res]={jh:0,team:r.team,projs:new Set()};m[r.res].jh+=r.jh;m[r.res].projs.add(r.proj);});
+    const m={};f.forEach(r=>{if(!m[r.res])m[r.res]={jh:0,team:r.team,projs:new Set()};m[r.res].jh+=r.jh;m[r.res].projs.add(r.proj);});
     const pd=Object.entries(m).map(([n,d])=>({name:n,jh:R(d.jh),team:d.team,projs:d.projs.size})).sort((a,b)=>b.jh-a.jh);
     const top20=pd.slice(0,20);
-    let h=`<h2>👥 Détail par Personne</h2><div class="chart-container"><canvas id="mainChart" height="${Math.max(200,top20.length*18)}"></canvas></div>`;
-    h+=`<div class="scroll-table" style="margin-top:12px"><table><thead><tr><th>Ressource</th><th>Équipe</th><th class="r">JH</th><th class="r">Projets</th></tr></thead><tbody>`;
-    pd.forEach(p=>{
-      h+=`<tr class="clickable" onclick="showDetail('${p.name.replace(/'/g,"\'")}')"><td class="b">${p.name}</td><td><span class="badge" style="background:${TC[p.team]||'#9CA3AF'}">${p.team}</span></td><td class="r b">${p.jh}</td><td class="r">${p.projs}</td></tr>`;
-    });
-    h+=`</tbody></table></div>`;
-    p.innerHTML=h;
+    let h='<h2>👥 Détail par Personne</h2><div class="chart-container"><canvas id="mainChart" height="'+Math.max(200,top20.length*18)+'"></canvas></div>';
+    h+='<div class="scroll-table" style="margin-top:12px"><table><thead><tr><th>Ressource</th><th>Équipe</th><th class="r">JH</th><th class="r">Projets</th></tr></thead><tbody>';
+    pd.forEach(p=>{h+='<tr class="clickable" onclick="showDetail(\''+esc(p.name)+'\')"><td class="b">'+p.name+'</td><td><span class="badge" style="background:'+(TC[p.team]||'#9CA3AF')+'">'+p.team+'</span></td><td class="r b">'+p.jh+'</td><td class="r">'+p.projs+'</td></tr>';});
+    h+='</tbody></table></div>';p.innerHTML=h;
     charts.main=new Chart(document.getElementById('mainChart'),{type:'bar',data:{labels:top20.map(p=>p.name),datasets:[{data:top20.map(p=>p.jh),backgroundColor:top20.map(p=>TC[p.team]||'#9CA3AF'),borderRadius:4}]},options:{indexAxis:'y',responsive:true,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw+' JH'}}},scales:{x:{beginAtZero:true},y:{ticks:{font:{size:9}}}}}});
   }
 
   else if(state.view==="projets"){
-    const m={};
-    f.forEach(r=>{if(!m[r.proj])m[r.proj]={jh:0,persons:new Set(),teams:new Set()};m[r.proj].jh+=r.jh;m[r.proj].persons.add(r.res);m[r.proj].teams.add(r.team);});
-    const pd=Object.entries(m).map(([n,d])=>({name:n,jh:R(d.jh),persons:d.persons.size,teams:[...d.teams]})).sort((a,b)=>b.jh-a.jh);
+    const m={};f.forEach(r=>{if(!m[r.proj])m[r.proj]={jh:0,persons:new Set(),teams:new Set()};m[r.proj].jh+=r.jh;m[r.proj].persons.add(r.res);m[r.proj].teams.add(r.team);});
+    const pd=Object.entries(m).map(([n,d])=>({name:n,jh:R(d.jh),persons:d.persons.size})).sort((a,b)=>b.jh-a.jh);
     const top10=pd.filter(p=>p.name!=='Absence').slice(0,10);
-    let h=`<h2>📁 Projets / Activités</h2><div class="flex-center"><div style="min-width:280px"><canvas id="mainChart" height="250"></canvas></div>`;
-    h+=`<div style="flex:2;min-width:300px" class="scroll-table"><table><thead><tr><th>Projet</th><th class="r">JH</th><th class="r">Pers.</th></tr></thead><tbody>`;
-    pd.forEach(p=>{
-      h+=`<tr><td class="b" title="${p.name}" style="max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${p.name}</td><td class="r b">${p.jh}</td><td class="r">${p.persons}</td></tr>`;
-    });
-    h+=`</tbody></table></div></div>`;
-    p.innerHTML=h;
+    let h='<h2>📁 Projets / Activités</h2><div class="flex-center"><div style="min-width:280px"><canvas id="mainChart" height="250"></canvas></div>';
+    h+='<div style="flex:2;min-width:300px" class="scroll-table"><table><thead><tr><th>Projet</th><th class="r">JH</th><th class="r">Pers.</th></tr></thead><tbody>';
+    pd.forEach(p=>{h+='<tr><td class="b" title="'+p.name+'" style="max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+p.name+'</td><td class="r b">'+p.jh+'</td><td class="r">'+p.persons+'</td></tr>';});
+    h+='</tbody></table></div></div>';p.innerHTML=h;
     charts.main=new Chart(document.getElementById('mainChart'),{type:'pie',data:{labels:top10.map(p=>p.name.length>20?p.name.substring(0,20)+'…':p.name),datasets:[{data:top10.map(p=>p.jh),backgroundColor:TYPC.concat(TYPC)}]},options:{responsive:true,plugins:{legend:{position:'bottom',labels:{font:{size:9}}},tooltip:{callbacks:{label:c=>c.label+': '+c.raw+' JH'}}}}});
   }
 
   else if(state.view==="types"){
-    const m={};
-    f.forEach(r=>{m[r.type]=(m[r.type]||0)+r.jh;});
+    const m={};f.forEach(r=>{m[r.type]=(m[r.type]||0)+r.jh;});
     const td=Object.entries(m).map(([n,j])=>({name:n,jh:R(j)})).sort((a,b)=>b.jh-a.jh);
-    let h=`<h2>🏷️ Types d'Activité</h2><div class="flex-center"><div style="min-width:280px"><canvas id="mainChart" height="250"></canvas></div><div class="type-list" style="flex:1">`;
+    let h='<h2>🏷️ Types d\'activité</h2><div class="flex-center"><div style="min-width:280px"><canvas id="mainChart" height="250"></canvas></div><div class="type-list" style="flex:1">';
     td.forEach((t,i)=>{
       const pct=totalJH?R(t.jh/totalJH*100):0;
-      h+=`<div class="type-item"><div class="type-dot" style="background:${TYPC[i%TYPC.length]}"></div><div style="flex:1;font-weight:600;font-size:13px">${t.name}</div><div style="font-size:13px;font-weight:700;color:#1E3A5F">${t.jh} JH</div><div style="font-size:11px;color:#6B7280">${pct}%</div></div>`;
+      h+='<div class="type-item"><div class="type-dot" style="background:'+TYPC[i%TYPC.length]+'"></div><div style="flex:1;font-weight:600;font-size:13px">'+t.name+'</div><div style="font-size:13px;font-weight:700;color:#1E3A5F">'+t.jh+' JH</div><div style="font-size:11px;color:#6B7280">'+pct+'%</div></div>';
     });
-    h+=`</div></div>`;
-    p.innerHTML=h;
+    h+='</div></div>';p.innerHTML=h;
     charts.main=new Chart(document.getElementById('mainChart'),{type:'doughnut',data:{labels:td.map(t=>t.name),datasets:[{data:td.map(t=>t.jh),backgroundColor:TYPC.concat(TYPC)}]},options:{responsive:true,plugins:{legend:{position:'bottom',labels:{font:{size:10}}},tooltip:{callbacks:{label:c=>c.label+': '+c.raw+' JH'}}}}});
   }
 
   else if(state.view==="chantiers"){
     const m={};
-    f.forEach(r=>{if(!m[r.lot])m[r.lot]={jh:0,persons:new Set(),teams:new Set()};m[r.lot].jh+=r.jh;m[r.lot].persons.add(r.res);m[r.lot].teams.add(r.team);});
-    const ld=Object.entries(m).map(([n,d])=>({name:n,jh:R(d.jh),persons:d.persons.size,teams:[...d.teams]})).sort((a,b)=>b.jh-a.jh);
-    let h=`<h2>🔧 Chantiers / Lots</h2><div class="scroll-table"><table><thead><tr><th>Chantier</th><th class="r">JH</th><th class="r">Pers.</th><th>Équipes</th></tr></thead><tbody>`;
-    ld.forEach(l=>{
-      const dots=l.teams.map(t=>`<span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${TC[t]||'#9CA3AF'};margin-right:3px" title="${t}"></span>`).join('');
-      h+=`<tr><td class="b" title="${l.name}" style="max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${l.name}</td><td class="r b">${l.jh}</td><td class="r">${l.persons}</td><td>${dots}</td></tr>`;
+    f.forEach(r=>{
+      if(!m[r.lot])m[r.lot]={jh:0,proj:r.proj,persons:new Set(),teams:{}};
+      m[r.lot].jh+=r.jh;m[r.lot].persons.add(r.res);
+      m[r.lot].teams[r.team]=(m[r.lot].teams[r.team]||0)+r.jh;
     });
-    h+=`</tbody></table></div>`;
+    const ld=Object.entries(m).map(([n,d])=>({name:n,jh:R(d.jh),proj:d.proj,persons:d.persons.size,teams:d.teams})).sort((a,b)=>b.jh-a.jh);
+    let h='<h2>🔧 Chantiers / Lots <span style="font-size:12px;font-weight:400;color:#6B7280">(cliquer pour le détail)</span></h2>';
+    h+='<div class="scroll-table"><table><thead><tr><th>Chantier</th><th>Projet</th><th class="r">JH</th><th class="r">Pers.</th><th>Répartition par équipe</th></tr></thead><tbody>';
+    ld.forEach(l=>{
+      const isActive=state.chantier===l.name;
+      const teamBar=TO.filter(t=>l.teams[t]).map(t=>{
+        const pct=l.jh?l.teams[t]/l.jh*100:0;
+        return '<div style="width:'+pct+'%;background:'+TC[t]+';height:100%" title="'+t+': '+R(l.teams[t])+' JH"></div>';
+      }).join('');
+      h+='<tr class="clickable'+(isActive?' chantier-row-highlight':'')+'" onclick="showChantier(\''+esc(l.name)+'\')"><td class="b" title="'+l.name+'" style="max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+l.name+'</td><td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#6B7280" title="'+l.proj+'">'+l.proj+'</td><td class="r b">'+l.jh+'</td><td class="r">'+l.persons+'</td><td style="width:160px"><div class="mini-bar">'+teamBar+'</div></td></tr>';
+    });
+    h+='</tbody></table></div>';
     p.innerHTML=h;
   }
 
-  document.getElementById('footer').textContent=`Dashboard GESCOM PDV — Données 2025-2026 · ${records.length} enregistrements · ${RAW.r.length} ressources`;
+  document.getElementById('footer').textContent='Dashboard GESCOM PDV — Données 2025-2026 · '+records.length+' enregistrements · '+RAW.r.length+' ressources';
 }
 
 function render(){
@@ -280,17 +403,21 @@ function render(){
   const f=getFiltered();
   renderKPIs(f);
   renderDetail(f);
+  renderChantierDetail(f);
   renderMain(f);
 }
 
-function setYear(y){state.year=y;state.months=new Set(y===2026?[1,2]:[1,2,3,4,5,6,7,8,9,10,11,12]);state.detail=null;render();}
+function setYear(y){state.year=y;state.months=new Set(y===2026?[1,2]:[1,2,3,4,5,6,7,8,9,10,11,12]);state.detail=null;state.chantier=null;render();}
 function toggleMonth(m){state.months.has(m)?state.months.delete(m):state.months.add(m);render();}
 function allMonths(){state.months=new Set(state.year===2026?[1,2]:[1,2,3,4,5,6,7,8,9,10,11,12]);render();}
 function toggleTeam(t){state.teams.has(t)?state.teams.delete(t):state.teams.add(t);render();}
 function allTeams(){state.teams=new Set(TO);render();}
-function setView(v){state.view=v;state.detail=null;render();}
-function showDetail(name){state.detail=name;render();window.scrollTo({top:0,behavior:'smooth'});}
+function setView(v){state.view=v;state.detail=null;state.chantier=null;render();}
+function showDetail(name){state.detail=name;render();document.getElementById('detailPanel').scrollIntoView({behavior:'smooth'});}
 function closeDetail(){state.detail=null;render();}
+function showChantier(name){state.chantier=state.chantier===name?null:name;state.chantierTab="equipe";render();if(state.chantier)document.getElementById('chantierDetail').scrollIntoView({behavior:'smooth'});}
+function closeChantier(){state.chantier=null;render();}
+function setChantierTab(tab){state.chantierTab=tab;const f=getFiltered();renderChantierDetail(f);}
 
 render();
 </script>
