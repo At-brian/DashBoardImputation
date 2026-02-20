@@ -56,7 +56,6 @@ tr:nth-child(even){background:#F9FAFB}
 .type-list .type-item{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #F3F4F6}
 .type-dot{width:12px;height:12px;border-radius:3px;flex-shrink:0}
 .scroll-table{max-height:500px;overflow-y:auto}
-/* Chantier detail styles */
 .chantier-detail{background:#F8FAFC;border:2px solid #8B5CF6;border-radius:12px;padding:20px;margin:0 16px 16px;animation:fadeIn .2s}
 @keyframes fadeIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
 .chantier-detail h3{font-size:15px;font-weight:700;color:#1E3A5F;margin-bottom:4px}
@@ -70,6 +69,7 @@ tr:nth-child(even){background:#F9FAFB}
 .chantier-row-highlight{background:#EDE9FE !important}
 .mini-bar{display:flex;height:20px;border-radius:4px;overflow:hidden;margin-bottom:2px}
 .mini-bar div{height:100%;transition:width .3s}
+.type-filter-icon{font-size:13px;margin-right:2px}
 </style>
 </head>
 <body>
@@ -82,6 +82,7 @@ tr:nth-child(even){background:#F9FAFB}
 <div class="controls" id="yearCtrl"></div>
 <div class="controls" id="monthCtrl"></div>
 <div class="controls" id="teamCtrl"></div>
+<div class="controls" id="typeCtrl"></div>
 <div class="kpis" id="kpis"></div>
 <div class="controls" id="viewCtrl"></div>
 <div id="detailPanel"></div>
@@ -96,6 +97,12 @@ const MN=['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Aoû','Sep','Oct','Nov',
 const TC={"Suite Mobilys":"#3B82F6","Novateam":"#10B981","SmartSupply":"#F59E0B","Transformation":"#8B5CF6","Luigi":"#EF4444","System Team":"#EC4899","Pretium":"#06B6D4","Stimuleo":"#F97316","Non assigné":"#9CA3AF"};
 const TO=["Suite Mobilys","Novateam","SmartSupply","Transformation","Luigi","System Team","Pretium","Stimuleo","Non assigné"];
 const TYPC=["#3B82F6","#10B981","#F59E0B","#EF4444","#8B5CF6","#EC4899","#F97316"];
+
+// Type filter config
+const TYPE_LIST=["MCO","MEV","PRJ","STR","Absence","STIME -  MANAGEMENT","STIME -  Réunions d'équipe"];
+const TYPE_COLORS={"MCO":"#2563EB","MEV":"#10B981","PRJ":"#F59E0B","STR":"#8B5CF6","Absence":"#9CA3AF","STIME -  MANAGEMENT":"#EC4899","STIME -  Réunions d'équipe":"#F97316"};
+const TYPE_ICONS={"MCO":"🔧","MEV":"🚀","PRJ":"📁","STR":"📐","Absence":"🏖️","STIME -  MANAGEMENT":"👔","STIME -  Réunions d'équipe":"🤝"};
+const TYPE_SHORT={"MCO":"MCO","MEV":"MEV","PRJ":"PRJ","STR":"STR","Absence":"Absence","STIME -  MANAGEMENT":"Management","STIME -  Réunions d'équipe":"Réunions"};
 
 function getTeam(n,y,m){
   n=n.toLowerCase();
@@ -116,7 +123,7 @@ function getTeam(n,y,m){
     if(n.includes("hassan")||n.includes("redouan"))return"Stimuleo";
   }
   if(u){
-    if(n.includes("rym")||n.includes("nasreddine")||n.includes("ferdous")||n.includes("ferdaoues")||n.includes("zhe")||(n.includes("meryem")&&n.includes("boukhors")))return"Suite Mobilys";
+    if(n.includes("rym")||n.includes("nasreddine")||n.includes("ferdous")||n.includes("ferdaoues")||n.includes("zhe"))return"Suite Mobilys";
     if(n.includes("andrea")||n.includes("walid")||n.includes("faiza")||n.includes("badr")||(n.includes("nicolas")&&n.includes("soliveau")))return"Novateam";
     if(n.includes("jean-marie")||n.includes("lynda")||n.includes("christelle")||n.includes("taoufik")||n.includes("sami"))return"SmartSupply";
     if(n.includes("kim seng")||n.includes("olivier")||n.includes("kamel")||n.includes("amar")||n.includes("seif")||n.includes("wassim"))return"Transformation";
@@ -129,7 +136,10 @@ function getTeam(n,y,m){
 
 const records=RAW.d.map(d=>({res:RAW.r[d[0]],proj:RAW.p[d[1]],lot:RAW.l[d[2]],type:RAW.t[d[3]],jh:d[4],mois:d[5],year:d[6],intext:d[7]?"Externe":"Interne"}));
 
-let state={year:2025,months:new Set([1,2,3,4,5,6,7,8,9,10,11,12]),teams:new Set(TO),view:"equipes",detail:null,chantier:null,chantierTab:"equipe"};
+// Detect which types actually exist in data
+const TYPES_IN_DATA=TYPE_LIST.filter(t=>records.some(r=>r.type===t));
+
+let state={year:2025,months:new Set([1,2,3,4,5,6,7,8,9,10,11,12]),teams:new Set(TO),types:new Set(TYPES_IN_DATA),view:"equipes",detail:null,chantier:null,chantierTab:"equipe"};
 let charts={};
 
 function R(v,d=1){return Math.round(v*Math.pow(10,d))/Math.pow(10,d)}
@@ -137,7 +147,7 @@ function destroyCharts(){Object.values(charts).forEach(c=>{try{c.destroy()}catch
 function esc(s){return s.replace(/'/g,"\\'").replace(/"/g,"&quot;")}
 
 function getFiltered(){
-  return records.filter(r=>r.year===state.year&&state.months.has(r.mois))
+  return records.filter(r=>r.year===state.year&&state.months.has(r.mois)&&state.types.has(r.type))
     .map(r=>({...r,team:getTeam(r.res,r.year,r.mois)}))
     .filter(r=>state.teams.has(r.team));
 }
@@ -150,6 +160,20 @@ function renderControls(){
     am.map(m=>'<button class="btn '+(state.months.has(m)?'active':'')+'" onclick="toggleMonth('+m+')">'+MN[m-1]+'</button>').join('');
   document.getElementById('teamCtrl').innerHTML='<label>Équipes :</label><button class="btn btn-all" onclick="allTeams()">Toutes</button>'+
     TO.map(t=>'<button class="btn" style="background:'+(state.teams.has(t)?TC[t]:'#fff')+';color:'+(state.teams.has(t)?'#fff':'#6B7280')+';opacity:'+(state.teams.has(t)?1:0.5)+'" onclick="toggleTeam(\''+t+'\')">'+t+'</button>').join('');
+
+  // Type filter
+  const allTypesActive=TYPES_IN_DATA.every(t=>state.types.has(t));
+  const prodTypes=["MCO","MEV","PRJ","STR"];
+  const prodActive=prodTypes.every(t=>state.types.has(t))&&!state.types.has("Absence")&&!state.types.has("STIME -  MANAGEMENT")&&!state.types.has("STIME -  Réunions d'équipe");
+  document.getElementById('typeCtrl').innerHTML='<label>Types :</label>'+
+    '<button class="btn btn-all" onclick="allTypes()">Tous</button>'+
+    '<button class="btn" style="background:'+(prodActive?'#0F172A':'#fff')+';color:'+(prodActive?'#fff':'#6B7280')+'" onclick="prodTypes()">🎯 Productif</button>'+
+    TYPES_IN_DATA.map(t=>{
+      const ac=state.types.has(t);
+      const col=TYPE_COLORS[t]||'#6B7280';
+      return '<button class="btn" style="background:'+(ac?col:'#fff')+';color:'+(ac?'#fff':'#6B7280')+';opacity:'+(ac?1:0.5)+'" onclick="toggleType(\''+t.replace(/'/g,"\\'")+'\')"><span class="type-filter-icon">'+(TYPE_ICONS[t]||'')+'</span>'+(TYPE_SHORT[t]||t)+'</button>';
+    }).join('');
+
   const views=[{id:"equipes",l:"Équipes"},{id:"mensuel",l:"Évolution Mensuelle"},{id:"personnes",l:"Personnes"},{id:"projets",l:"Projets"},{id:"types",l:"Types d'activité"},{id:"chantiers",l:"Chantiers"}];
   document.getElementById('viewCtrl').innerHTML=views.map(v=>
     '<button class="btn btn-view '+(state.view===v.id?'active':'')+'" onclick="setView(\''+v.id+'\')">'+v.l+'</button>'
@@ -161,8 +185,11 @@ function renderKPIs(f){
   const np=new Set(f.map(r=>r.res)).size;
   const npj=new Set(f.map(r=>r.proj)).size;
   const nl=new Set(f.map(r=>r.lot)).size;
+  // Active type summary
+  const activeTypes=[...state.types].map(t=>TYPE_SHORT[t]||t);
+  const typeSummary=TYPES_IN_DATA.length===state.types.size?'Tous types':activeTypes.join(', ');
   document.getElementById('kpis').innerHTML=
-    '<div class="kpi" style="border-left-color:#2563EB"><div class="label">Total JH</div><div class="value">'+tj+'</div><div class="sub">'+state.year+'</div></div>'+
+    '<div class="kpi" style="border-left-color:#2563EB"><div class="label">Total JH</div><div class="value">'+tj+'</div><div class="sub">'+typeSummary+'</div></div>'+
     '<div class="kpi" style="border-left-color:#10B981"><div class="label">Personnes</div><div class="value">'+np+'</div></div>'+
     '<div class="kpi" style="border-left-color:#F59E0B"><div class="label">Projets</div><div class="value">'+npj+'</div></div>'+
     '<div class="kpi" style="border-left-color:#8B5CF6"><div class="label">Chantiers</div><div class="value">'+nl+'</div></div>';
@@ -177,9 +204,18 @@ function renderDetail(f){
   const total=R(recs.reduce((s,r)=>s+r.jh,0));
   const byMonth={};recs.forEach(r=>{byMonth[r.mois]=(byMonth[r.mois]||0)+r.jh;});
   const byProj={};recs.forEach(r=>{byProj[r.proj]=(byProj[r.proj]||0)+r.jh;});
+  const byType={};recs.forEach(r=>{byType[r.type]=(byType[r.type]||0)+r.jh;});
   const projs=Object.entries(byProj).sort((a,b)=>b[1]-a[1]).slice(0,8);
+  const types=Object.entries(byType).sort((a,b)=>b[1]-a[1]);
   let h='<div class="detail-panel"><div class="detail-header"><div><span style="font-size:18px;font-weight:700;color:#1E3A5F">'+state.detail+'</span> <span class="badge" style="background:'+TC[team]+'">'+team+'</span></div><button class="detail-close" onclick="closeDetail()">✕</button></div>';
-  h+='<div style="font-weight:700;color:#1E3A5F;margin-bottom:8px">Total: '+total+' JH</div>';
+  h+='<div style="font-weight:700;color:#1E3A5F;margin-bottom:4px">Total: '+total+' JH</div>';
+  // Type breakdown mini bar
+  h+='<div style="margin-bottom:12px"><div class="mini-bar" style="height:14px">';
+  types.forEach(([t,j])=>{
+    const pct=total?j/total*100:0;
+    h+='<div style="width:'+pct+'%;background:'+(TYPE_COLORS[t]||'#9CA3AF')+'" title="'+t+': '+R(j)+' JH ('+R(pct)+'%)"></div>';
+  });
+  h+='</div><div style="font-size:10px;color:#6B7280;margin-top:2px">'+types.map(([t,j])=>'<span style="color:'+(TYPE_COLORS[t]||'#9CA3AF')+'">●</span> '+t+': '+R(j)+' JH').join(' · ')+'</div></div>';
   h+='<div class="detail-grid"><div><div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:6px">Par mois</div><div class="chart-container"><canvas id="detailChart" height="140"></canvas></div></div>';
   h+='<div><div style="font-size:12px;font-weight:700;color:#6B7280;margin-bottom:6px">Par projet</div>';
   projs.forEach(([n,j])=>{
@@ -191,19 +227,17 @@ function renderDetail(f){
   if(ctx){charts.detail=new Chart(ctx,{type:'bar',data:{labels:am.map(m=>MN[m-1]),datasets:[{data:am.map(m=>R(byMonth[m]||0)),backgroundColor:'#3B82F6',borderRadius:4}]},options:{responsive:true,plugins:{legend:{display:false}},scales:{y:{beginAtZero:true,ticks:{font:{size:10}}},x:{ticks:{font:{size:10}}}}}});}
 }
 
-/* ===== CHANTIER DETAIL ===== */
 function renderChantierDetail(f){
   const el=document.getElementById('chantierDetail');
   if(!state.chantier){el.innerHTML='';return;}
   const recs=f.filter(r=>r.lot===state.chantier);
-  if(!recs.length){el.innerHTML='';return;}
+  if(!recs.length){el.innerHTML='';state.chantier=null;return;}
   const total=R(recs.reduce((s,r)=>s+r.jh,0));
   const proj=recs[0].proj;
   const nbPers=new Set(recs.map(r=>r.res)).size;
   const nbTeams=new Set(recs.map(r=>r.team)).size;
   const am=state.year===2026?[1,2]:[1,2,3,4,5,6,7,8,9,10,11,12];
 
-  // By team
   const byTeam={};
   recs.forEach(r=>{
     if(!byTeam[r.team])byTeam[r.team]={jh:0,persons:new Set(),byMonth:{}};
@@ -212,7 +246,6 @@ function renderChantierDetail(f){
   });
   const teamList=TO.filter(t=>byTeam[t]).map(t=>({team:t,jh:R(byTeam[t].jh),persons:byTeam[t].persons.size,byMonth:byTeam[t].byMonth}));
 
-  // By person
   const byPerson={};
   recs.forEach(r=>{
     if(!byPerson[r.res])byPerson[r.res]={jh:0,team:r.team,byMonth:{}};
@@ -221,13 +254,23 @@ function renderChantierDetail(f){
   });
   const personList=Object.entries(byPerson).map(([n,d])=>({name:n,jh:R(d.jh),team:d.team,byMonth:d.byMonth})).sort((a,b)=>b.jh-a.jh);
 
+  // Type breakdown for chantier
+  const byType={};recs.forEach(r=>{byType[r.type]=(byType[r.type]||0)+r.jh;});
+  const typeInfo=Object.entries(byType).sort((a,b)=>b[1]-a[1]);
+
   let h='<div class="chantier-detail">';
   h+='<div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px">';
   h+='<div><h3>🔍 '+state.chantier+'</h3>';
-  h+='<div class="subtitle">Projet : '+proj+' · <strong>'+total+' JH</strong> · '+nbPers+' personnes · '+nbTeams+' équipes</div></div>';
+  h+='<div class="subtitle">Projet : '+proj+' · <strong>'+total+' JH</strong> · '+nbPers+' personnes · '+nbTeams+' équipes</div>';
+  // Type mini bar
+  h+='<div style="display:flex;gap:6px;align-items:center;margin-bottom:4px">';
+  typeInfo.forEach(([t,j])=>{
+    h+='<span style="font-size:10px;color:'+(TYPE_COLORS[t]||'#9CA3AF')+'">● '+t+': '+R(j)+' JH</span>';
+  });
+  h+='</div>';
+  h+='</div>';
   h+='<button class="chantier-close" onclick="closeChantier()">✕ Fermer</button></div>';
 
-  // Tabs
   h+='<div class="chantier-tabs">';
   h+='<button class="chantier-tab '+(state.chantierTab==="equipe"?"active":"")+'" onclick="setChantierTab(\'equipe\')">Par Équipe</button>';
   h+='<button class="chantier-tab '+(state.chantierTab==="personne"?"active":"")+'" onclick="setChantierTab(\'personne\')">Par Personne</button>';
@@ -235,32 +278,23 @@ function renderChantierDetail(f){
   h+='</div>';
 
   if(state.chantierTab==="equipe"){
-    h+='<div class="chantier-grid">';
-    // Chart
-    h+='<div><canvas id="chantierChart" height="200"></canvas></div>';
-    // Table
+    h+='<div class="chantier-grid"><div><canvas id="chantierChart" height="200"></canvas></div>';
     h+='<div><table><thead><tr><th>Équipe</th><th class="r">JH</th><th class="r">%</th><th class="r">Pers.</th></tr></thead><tbody>';
     teamList.forEach(t=>{
       const pct=total?R(t.jh/total*100):0;
       h+='<tr><td><span class="badge" style="background:'+TC[t.team]+'">'+t.team+'</span></td><td class="r b">'+t.jh+'</td><td class="r">'+pct+'%</td><td class="r">'+t.persons+'</td></tr>';
     });
     h+='</tbody></table>';
-    // Stacked bar
     h+='<div style="margin-top:12px"><div style="font-size:11px;font-weight:600;color:#6B7280;margin-bottom:4px">Répartition</div>';
     h+='<div class="mini-bar">';
     teamList.forEach(t=>{
       const pct=total?t.jh/total*100:0;
       h+='<div style="width:'+pct+'%;background:'+TC[t.team]+'" title="'+t.team+': '+t.jh+' JH"></div>';
     });
-    h+='</div></div>';
-    h+='</div></div>';
+    h+='</div></div></div></div>';
   }
-
   else if(state.chantierTab==="personne"){
-    h+='<div class="chantier-grid">';
-    // Chart
-    h+='<div><canvas id="chantierChart" height="'+Math.max(180,personList.length*20)+'"></canvas></div>';
-    // Table
+    h+='<div class="chantier-grid"><div><canvas id="chantierChart" height="'+Math.max(180,personList.length*20)+'"></canvas></div>';
     h+='<div class="scroll-table" style="max-height:400px"><table><thead><tr><th>Personne</th><th>Équipe</th><th class="r">JH</th><th class="r">%</th></tr></thead><tbody>';
     personList.forEach(p=>{
       const pct=total?R(p.jh/total*100):0;
@@ -268,10 +302,8 @@ function renderChantierDetail(f){
     });
     h+='</tbody></table></div></div>';
   }
-
   else if(state.chantierTab==="mensuel"){
     h+='<div><canvas id="chantierChart" height="220"></canvas></div>';
-    // Monthly table
     h+='<div style="margin-top:12px;overflow-x:auto"><table><thead><tr><th>Équipe</th>';
     am.filter(m=>state.months.has(m)).forEach(m=>{h+='<th class="r">'+MN[m-1]+'</th>';});
     h+='<th class="r" style="background:#0F172A">Total</th></tr></thead><tbody>';
@@ -280,7 +312,6 @@ function renderChantierDetail(f){
       am.filter(m=>state.months.has(m)).forEach(m=>{h+='<td class="r">'+(t.byMonth[m]?R(t.byMonth[m]):'-')+'</td>';});
       h+='<td class="r b">'+t.jh+'</td></tr>';
     });
-    // Total row
     h+='<tr style="background:#F1F5F9;font-weight:700"><td>Total</td>';
     am.filter(m=>state.months.has(m)).forEach(m=>{
       const mTotal=recs.filter(r=>r.mois===m).reduce((s,r)=>s+r.jh,0);
@@ -293,10 +324,8 @@ function renderChantierDetail(f){
   h+='</div>';
   el.innerHTML=h;
 
-  // Charts
   const ctx=document.getElementById('chantierChart');
   if(!ctx)return;
-
   if(state.chantierTab==="equipe"){
     charts.chantier=new Chart(ctx,{type:'bar',data:{labels:teamList.map(t=>t.team),datasets:[{data:teamList.map(t=>t.jh),backgroundColor:teamList.map(t=>TC[t.team]),borderRadius:6}]},options:{responsive:true,plugins:{legend:{display:false},tooltip:{callbacks:{label:c=>c.raw+' JH'}}},scales:{y:{beginAtZero:true}}}});
   }
@@ -367,29 +396,33 @@ function renderMain(f){
     let h='<h2>🏷️ Types d\'activité</h2><div class="flex-center"><div style="min-width:280px"><canvas id="mainChart" height="250"></canvas></div><div class="type-list" style="flex:1">';
     td.forEach((t,i)=>{
       const pct=totalJH?R(t.jh/totalJH*100):0;
-      h+='<div class="type-item"><div class="type-dot" style="background:'+TYPC[i%TYPC.length]+'"></div><div style="flex:1;font-weight:600;font-size:13px">'+t.name+'</div><div style="font-size:13px;font-weight:700;color:#1E3A5F">'+t.jh+' JH</div><div style="font-size:11px;color:#6B7280">'+pct+'%</div></div>';
+      h+='<div class="type-item"><div class="type-dot" style="background:'+(TYPE_COLORS[t.name]||TYPC[i%TYPC.length])+'"></div><div style="flex:1;font-weight:600;font-size:13px">'+t.name+'</div><div style="font-size:13px;font-weight:700;color:#1E3A5F">'+t.jh+' JH</div><div style="font-size:11px;color:#6B7280">'+pct+'%</div></div>';
     });
     h+='</div></div>';p.innerHTML=h;
-    charts.main=new Chart(document.getElementById('mainChart'),{type:'doughnut',data:{labels:td.map(t=>t.name),datasets:[{data:td.map(t=>t.jh),backgroundColor:TYPC.concat(TYPC)}]},options:{responsive:true,plugins:{legend:{position:'bottom',labels:{font:{size:10}}},tooltip:{callbacks:{label:c=>c.label+': '+c.raw+' JH'}}}}});
+    charts.main=new Chart(document.getElementById('mainChart'),{type:'doughnut',data:{labels:td.map(t=>t.name),datasets:[{data:td.map(t=>t.jh),backgroundColor:td.map(t=>TYPE_COLORS[t.name]||TYPC[td.indexOf(t)%TYPC.length])}]},options:{responsive:true,plugins:{legend:{position:'bottom',labels:{font:{size:10}}},tooltip:{callbacks:{label:c=>c.label+': '+c.raw+' JH'}}}}});
   }
 
   else if(state.view==="chantiers"){
     const m={};
     f.forEach(r=>{
-      if(!m[r.lot])m[r.lot]={jh:0,proj:r.proj,persons:new Set(),teams:{}};
+      if(!m[r.lot])m[r.lot]={jh:0,proj:r.proj,persons:new Set(),teams:{},types:{}};
       m[r.lot].jh+=r.jh;m[r.lot].persons.add(r.res);
       m[r.lot].teams[r.team]=(m[r.lot].teams[r.team]||0)+r.jh;
+      m[r.lot].types[r.type]=(m[r.lot].types[r.type]||0)+r.jh;
     });
-    const ld=Object.entries(m).map(([n,d])=>({name:n,jh:R(d.jh),proj:d.proj,persons:d.persons.size,teams:d.teams})).sort((a,b)=>b.jh-a.jh);
+    const ld=Object.entries(m).map(([n,d])=>({name:n,jh:R(d.jh),proj:d.proj,persons:d.persons.size,teams:d.teams,types:d.types})).sort((a,b)=>b.jh-a.jh);
     let h='<h2>🔧 Chantiers / Lots <span style="font-size:12px;font-weight:400;color:#6B7280">(cliquer pour le détail)</span></h2>';
-    h+='<div class="scroll-table"><table><thead><tr><th>Chantier</th><th>Projet</th><th class="r">JH</th><th class="r">Pers.</th><th>Répartition par équipe</th></tr></thead><tbody>';
+    h+='<div class="scroll-table"><table><thead><tr><th>Chantier</th><th>Projet</th><th>Type</th><th class="r">JH</th><th class="r">Pers.</th><th>Répartition par équipe</th></tr></thead><tbody>';
     ld.forEach(l=>{
       const isActive=state.chantier===l.name;
+      const mainType=Object.entries(l.types).sort((a,b)=>b[1]-a[1])[0];
+      const typeLabel=mainType?mainType[0]:'';
+      const typeCol=TYPE_COLORS[typeLabel]||'#9CA3AF';
       const teamBar=TO.filter(t=>l.teams[t]).map(t=>{
         const pct=l.jh?l.teams[t]/l.jh*100:0;
         return '<div style="width:'+pct+'%;background:'+TC[t]+';height:100%" title="'+t+': '+R(l.teams[t])+' JH"></div>';
       }).join('');
-      h+='<tr class="clickable'+(isActive?' chantier-row-highlight':'')+'" onclick="showChantier(\''+esc(l.name)+'\')"><td class="b" title="'+l.name+'" style="max-width:250px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+l.name+'</td><td style="max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#6B7280" title="'+l.proj+'">'+l.proj+'</td><td class="r b">'+l.jh+'</td><td class="r">'+l.persons+'</td><td style="width:160px"><div class="mini-bar">'+teamBar+'</div></td></tr>';
+      h+='<tr class="clickable'+(isActive?' chantier-row-highlight':'')+'" onclick="showChantier(\''+esc(l.name)+'\')"><td class="b" title="'+l.name+'" style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+l.name+'</td><td style="max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px;color:#6B7280" title="'+l.proj+'">'+l.proj+'</td><td><span class="badge" style="background:'+typeCol+'">'+typeLabel+'</span></td><td class="r b">'+l.jh+'</td><td class="r">'+l.persons+'</td><td style="width:150px"><div class="mini-bar">'+teamBar+'</div></td></tr>';
     });
     h+='</tbody></table></div>';
     p.innerHTML=h;
@@ -412,12 +445,15 @@ function toggleMonth(m){state.months.has(m)?state.months.delete(m):state.months.
 function allMonths(){state.months=new Set(state.year===2026?[1,2]:[1,2,3,4,5,6,7,8,9,10,11,12]);render();}
 function toggleTeam(t){state.teams.has(t)?state.teams.delete(t):state.teams.add(t);render();}
 function allTeams(){state.teams=new Set(TO);render();}
+function toggleType(t){state.types.has(t)?state.types.delete(t):state.types.add(t);render();}
+function allTypes(){state.types=new Set(TYPES_IN_DATA);render();}
+function prodTypes(){state.types=new Set(["MCO","MEV","PRJ","STR"]);render();}
 function setView(v){state.view=v;state.detail=null;state.chantier=null;render();}
 function showDetail(name){state.detail=name;render();document.getElementById('detailPanel').scrollIntoView({behavior:'smooth'});}
 function closeDetail(){state.detail=null;render();}
 function showChantier(name){state.chantier=state.chantier===name?null:name;state.chantierTab="equipe";render();if(state.chantier)document.getElementById('chantierDetail').scrollIntoView({behavior:'smooth'});}
 function closeChantier(){state.chantier=null;render();}
-function setChantierTab(tab){state.chantierTab=tab;const f=getFiltered();renderChantierDetail(f);}
+function setChantierTab(tab){state.chantierTab=tab;const f=getFiltered();destroyCharts();renderChantierDetail(f);}
 
 render();
 </script>
